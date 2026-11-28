@@ -1,3 +1,20 @@
+# Import spdlog for logging utilities.
+fetch_archive_declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog
+    GIT_TAG v1.17.0
+    GIT_SHALLOW TRUE
+)
+list(APPEND FETCH_PENDING "spdlog")
+
+# Populate all of the pending content.
+foreach(CONTENT_NAME IN LISTS FETCH_PENDING)
+    message(STATUS "Fetching sources for ${CONTENT_NAME}...")
+    fetch_archive_make_available(${CONTENT_NAME})
+    message("")
+endforeach()
+unset(FETCH_PENDING)
+
 set(RESOURCE_BINS "")
 
 filament_compile_materials(
@@ -8,6 +25,14 @@ filament_compile_materials(
     materials/texturedLit.mat
 )
 
+filament_compile_materials(
+    OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/material"
+    OUTPUT_VAR "RESOURCE_BINS"
+    PROG_FLAGS -a vulkan -p desktop
+    SOURCES
+    materials/bakedColor.mat
+)
+
 filament_resource_gen(
     OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/resources"
     OUTPUT_VAR "RESGEN_SOURCE"
@@ -16,7 +41,14 @@ filament_resource_gen(
 )
 
 add_executable(demo_engine
+    FileInputStream.cpp
+    FileInputStream.h
+    InputStream.h
     main.cpp
+    MemoryInputStream.cpp
+    MemoryInputStream.h
+    MmdLoader.cpp
+    MmdLoader.h
     StbUsage.cpp
     ${RESGEN_SOURCE}
 )
@@ -39,5 +71,6 @@ target_link_libraries(demo_engine PRIVATE
     Filament::Ktxreader
     Filament::Shaders
     Filament::Uberzlib
+    spdlog::spdlog
 )
 fsdl_add_cxx_properties(demo_engine)

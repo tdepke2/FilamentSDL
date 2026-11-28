@@ -16,4 +16,9 @@ function(fsdl_add_cxx_properties TARGET_NAME)
         $<$<CXX_COMPILER_ID:MSVC>:/W4>
         $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>
     )
+
+    # On Windows, ensure we are using UTF-8 for source and execution character sets.
+    target_compile_options(${TARGET_NAME} PRIVATE
+        $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
+    )
 endfunction()

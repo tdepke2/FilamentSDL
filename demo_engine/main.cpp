@@ -1,15 +1,18 @@
 #include <filament_app/App.h>
 #include <filament_app/Gui.h>
 #include <filament_app/IBL.h>
+#include <MmdLoader.h>
 
 #include <camutils/Manipulator.h>
 #include <filament/Camera.h>
 #include <filament/Engine.h>
+#include <filament/IndexBuffer.h>
 #include <filament/LightManager.h>
 #include <filament/RenderableManager.h>
 #include <filament/Scene.h>
 #include <filament/Texture.h>
 #include <filament/TransformManager.h>
+#include <filament/VertexBuffer.h>
 #include <filament/View.h>
 #include <filament/Viewport.h>
 #include <gltfio/Animator.h>
@@ -19,6 +22,7 @@
 #include <gltfio/TextureProvider.h>
 #include <math/mat4.h>
 #include <math/vec3.h>
+#include <spdlog/fmt/fmt.h>
 #include <utils/EntityManager.h>
 #include <utils/NameComponentManager.h>
 
@@ -48,7 +52,6 @@ static constexpr MaterialSource materialSource = JITSHADER;
 #define UBERARCHIVE_DEFAULT_SIZE 0
 
 std::vector<uint8_t> loadFileBytes(const fs::path& filename) {
-    std::cout << "loadFileBytes for " << filename << "\n";
     std::ifstream in(filename, std::ifstream::binary | std::ifstream::ate);
     if (!in.is_open()) {
         return {};
@@ -82,6 +85,17 @@ math::mat4f fitIntoUnitCube(const filament::Aabb& bounds, float zoffset) {
 
 
 int main(int argc, char* argv[]) {
+    std::unique_ptr<Model> model;
+    try {
+        fs::path filename = fs::path(u8"../blender_mmd_tools/samples/pmx/初音ミク.pmx").make_preferred();
+        auto x = filename.u8string();
+        fmt::println("the filename is {}", std::string(x.begin(), x.end()));
+        model = std::make_unique<Model>(MmdLoader::loadPmx(filename));
+    } catch(const std::exception& ex) {
+        fmt::println("Exception: {}", ex.what());
+        return 0;
+    }
+
     auto app = filament_app::App::Builder().build();
     app.init("Filament Test");
     auto gui = app.createGui();
@@ -274,6 +288,56 @@ int main(int argc, char* argv[]) {
         auto ri = rcm.getInstance(asset->getRenderableEntities()[i]);
         rcm.setScreenSpaceContactShadows(ri, true);
     }
+
+
+
+    auto vb = filament::VertexBuffer::Builder()
+        .vertexCount(model->numVertices)
+        .bufferCount(1)
+        .attribute(filament::VertexAttribute::POSITION, 0, filament::VertexBuffer::AttributeType::FLOAT3, 0, model->vertexSize)
+        .attribute(filament::VertexAttribute::COLOR, 0, filament::VertexBuffer::AttributeType::FLOAT3, 12, model->vertexSize)
+        //.normalized(filament::VertexAttribute::COLOR)
+        .attribute(filament::VertexAttribute::UV0, 0, filament::VertexBuffer::AttributeType::FLOAT2, 24, model->vertexSize)
+        .build(*engine);
+    filament::VertexBuffer::BufferDescriptor vbd(
+        model->vertices.release(),
+        model->numVertices * model->vertexSize,    // FIXME: this is not the real size of the buffer.
+        [](void* buffer, size_t /*size*/, void* /*user*/) {
+            delete[] static_cast<ByteAligned4*>(buffer);
+        }, nullptr
+    );
+    vb->setBufferAt(*engine, 0, std::move(vbd));
+
+    auto ib = filament::IndexBuffer::Builder()
+        .indexCount(model->numSurfaces)
+        .bufferType(filament::IndexBuffer::IndexType::USHORT)// FIXME: yet another issue to solve...
+        .build(*engine);
+    filament::IndexBuffer::BufferDescriptor ibd(
+        model->surfaces.release(),
+        model->numSurfaces * model->surfaceSize,
+        [](void* buffer, size_t /*size*/, void* /*user*/) {
+            delete[] static_cast<ByteAligned4*>(buffer);
+        }, nullptr
+    );
+    ib->setBuffer(*engine, std::move(ibd));
+
+    auto mat = filament::Material::Builder()
+        .package(RESOURCES_BAKEDCOLOR_DATA, RESOURCES_BAKEDCOLOR_SIZE)
+        .build(*engine);
+    auto renderable = utils::EntityManager::get().create();
+    filament::RenderableManager::Builder(1)
+        .boundingBox({{ -1, -1, -1 }, { 1, 1, 1 }})
+        .material(0, mat->getDefaultInstance())
+        .geometry(0, filament::RenderableManager::PrimitiveType::TRIANGLES, vb, ib, 0, model->numSurfaces)
+        .culling(false)
+        .receiveShadows(true)
+        .castShadows(true)
+        .build(*engine, renderable);
+    scene->addEntity(renderable);
+
+    tcm.setTransform(tcm.getInstance(renderable), math::mat4::scaling(0.1f));
+
+
 
     auto windowResized = [&app, &view, &cameraMan, &cam]() {
         uint32_t renderWidth, renderHeight;
