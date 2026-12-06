@@ -175,27 +175,7 @@ void Model::load(InputStream& stream) {
     nameEn = textReader->read(stream);
     comment = textReader->read(stream);
     commentEn = textReader->read(stream);
-    //std::span<uint8_t> a(reinterpret_cast<uint8_t*>(name.data()), name.length() * 2);
 
-    const char x[] = "初音ミク";
-    std::string name2 = x;
-    //std::span<uint8_t> b(reinterpret_cast<uint8_t*>(nameEn.data()), nameEn.length() * 2);
-
-    // FIXME: need to set locale?
-    /*std::locale currentLocale;
-    fmt::print("current locale is: {}\n", currentLocale.name());
-    std::locale::global(std::locale("en_US.UTF-8"));
-    fmt::print("current locale is: {}\n", std::locale().name());
-    fmt::print("MB_CUR_MAX = {}\n", MB_CUR_MAX);
-    std::string out(MB_CUR_MAX, '\0');
-    std::mbstate_t mbstate{};
-    auto ret = std::c16rtomb(out.data(), std::get<std::wstring>(name)[0], &mbstate);    // FIXME: we need to use char16_t now, no more wstring!
-    fmt::print("chars written: {}\n", ret);
-
-    std::locale::global(currentLocale);*/
-
-    //fmt::print("name2 = \"{}\"\n", name2);
-    //fmt::print("sizeof(x) = {}, name2.length() = {}\n", sizeof(x), name2.length());
     fmt::println("name = \"{}\"", name);
     fmt::println("nameEn = \"{}\"", nameEn);
     fmt::println("comment = \"{}\"", comment);

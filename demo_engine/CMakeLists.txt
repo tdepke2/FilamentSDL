@@ -41,8 +41,13 @@ filament_resource_gen(
 )
 
 add_executable(demo_engine
+    DebugNormals.h
+    FilamentMmdLoader.cpp
+    FilamentMmdLoader.h
     FileInputStream.cpp
     FileInputStream.h
+    GltfTest.cpp
+    GltfTest.h
     InputStream.h
     main.cpp
     MemoryInputStream.cpp
