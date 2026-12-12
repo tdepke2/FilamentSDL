@@ -9,24 +9,56 @@ FileInputStream::FileInputStream(const std::filesystem::path& filename) {
     }
 }
 
-// FIXME: do we want non-copy, move only?
-
 bool FileInputStream::open(const std::filesystem::path& filename) {
     file_.open(filename, std::ios::binary);
+    bufferSize_ = 0;
+    bufferOffset_ = 0;
     return file_.is_open();
 }
 
 size_t FileInputStream::read(void* data, size_t size) {
-    file_.read(reinterpret_cast<char*>(data), size);
-    return file_.gcount();
+    size_t initialRemaining = bufferSize_ - bufferOffset_;
+    if (size <= initialRemaining) {
+        // Data is completely within the buffer.
+        std::memcpy(data, buffer_ + bufferOffset_, size);
+        bufferOffset_ += size;
+        return size;
+    } else if (initialRemaining > 0) {
+        // Only part of data is within the buffer.
+        std::memcpy(data, buffer_ + bufferOffset_, initialRemaining);
+        bufferSize_ = 0;
+        bufferOffset_ = 0;
+    }
+
+    if (size < BUFFER_CAPACITY) {
+        // Update buffer with fresh read, then copy portion to data.
+        file_.read(buffer_, BUFFER_CAPACITY);
+        bufferSize_ = file_.gcount();
+        bufferOffset_ = std::min(size - initialRemaining, bufferSize_);
+        std::memcpy(static_cast<char*>(data) + initialRemaining, buffer_, bufferOffset_);
+        return bufferOffset_ + initialRemaining;
+    } else {
+        // Data is at least the size of the buffer, skip the buffer and read directly.
+        file_.read(static_cast<char*>(data) + initialRemaining, size - initialRemaining);
+        return file_.gcount() + initialRemaining;
+    }
 }
 
 void FileInputStream::seek(size_t position) {
-    file_.seekg(position, std::ios::beg);
+    size_t current = file_.tellg();
+    if (current - position <= bufferSize_) {
+        // Seek is within the buffer (we expect a size_t underflow to be much greater than the buffer size).
+        bufferOffset_ = bufferSize_ - (current - position);
+    } else {
+        // Seek is either before or after the buffer.
+        file_.seekg(position, std::ios::beg);
+        bufferSize_ = 0;
+        bufferOffset_ = 0;
+    }
 }
 
 size_t FileInputStream::tell() {
-    return file_.tellg();
+    return static_cast<size_t>(file_.tellg()) - bufferSize_ + bufferOffset_;
 }
 
 size_t FileInputStream::getSize() {

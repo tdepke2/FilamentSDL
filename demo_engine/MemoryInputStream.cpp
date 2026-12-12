@@ -15,10 +15,8 @@ MemoryInputStream::MemoryInputStream(const void* data, size_t size) :
 
 size_t MemoryInputStream::read(void* data, size_t size) {
     const size_t count = std::min(size, size_ - offset_);
-    if (count > 0) {
-        std::memcpy(data, data_ + offset_, count);
-        offset_ += count;
-    }
+    std::memcpy(data, data_ + offset_, count);
+    offset_ += count;
     return count;
 }
 

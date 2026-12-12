@@ -40,7 +40,7 @@ filament_resource_gen(
     RESOURCES ${RESOURCE_BINS}
 )
 
-add_executable(demo_engine
+add_library(demo_engine_src
     DebugNormals.h
     FilamentMmdLoader.cpp
     FilamentMmdLoader.h
@@ -49,7 +49,6 @@ add_executable(demo_engine
     GltfTest.cpp
     GltfTest.h
     InputStream.h
-    main.cpp
     MemoryInputStream.cpp
     MemoryInputStream.h
     MmdLoader.cpp
@@ -59,12 +58,12 @@ add_executable(demo_engine
 )
 
 # Specify where to find the header files to include.
-target_include_directories(demo_engine PUBLIC .)
+target_include_directories(demo_engine_src PUBLIC .)
 
-target_include_directories(demo_engine PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(demo_engine_src PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
 
 # Link to libraries and set C++ compilation version.
-target_link_libraries(demo_engine PRIVATE
+target_link_libraries(demo_engine_src PUBLIC
     fsdl_filament_app
     Filament::Basis_transcoder
     Filament::Camutils
@@ -78,4 +77,15 @@ target_link_libraries(demo_engine PRIVATE
     Filament::Uberzlib
     spdlog::spdlog
 )
+fsdl_add_cxx_properties(demo_engine_src)
+
+add_executable(demo_engine
+    main.cpp
+)
+target_link_libraries(demo_engine PRIVATE demo_engine_src)
 fsdl_add_cxx_properties(demo_engine)
+
+# Add tests if this is the main project and testing is enabled.
+if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
