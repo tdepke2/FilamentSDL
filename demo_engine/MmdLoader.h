@@ -38,6 +38,39 @@ struct alignas(4) ByteAligned4 {
     std::byte b[4];
 };
 
+template<typename T = ByteAligned4>
+class Buffer {
+public:
+    using value_type = T;
+
+    Buffer() = default;
+    Buffer(uint32_t elementSize, uint32_t elementCount) :
+        elementSize_(elementSize), elementCount_(elementCount) {
+
+        blockCount_ = (static_cast<size_t>(elementSize) * elementCount + sizeof(T) - 1) / sizeof(T);
+        data_ = std::make_unique<T[]>(blockCount_);
+    }
+
+    std::unique_ptr<T[]>& data() {
+        return data_;
+    }
+    size_t getAllocationSize() const {
+        return blockCount_ * sizeof(T);
+    }
+    uint32_t getElementSize() const {
+        return elementSize_;
+    }
+    uint32_t getElementCount() const {
+        return elementCount_;
+    }
+
+private:
+    std::unique_ptr<T[]> data_ = nullptr;
+    size_t blockCount_ = 0;
+    uint32_t elementSize_ = 0;
+    uint32_t elementCount_ = 0;
+};
+
 struct Model {
     enum class BoneDeform : uint8_t {
         BDEF1 = 0,
@@ -54,13 +87,22 @@ struct Model {
     TextReader* textReader;
     std::string name, nameEn;
     std::string comment, commentEn;
-    uint32_t numVertices;
-    uint32_t numSurfaces;
 
+    Buffer<> vertexPosition;
+    Buffer<> vertexNormal;
+    Buffer<> vertexUv;
+    Buffer<> vertexAdditionalUvs;
+    Buffer<> vertexBoneDeform;
+    Buffer<> vertexEdgeScale;
+
+    Buffer<> surfaceIndex;
+
+    /*uint32_t numVertices;
+    uint32_t numSurfaces;
     std::unique_ptr<ByteAligned4[]> vertices;
     uint32_t vertexSize;
     std::unique_ptr<ByteAligned4[]> surfaces;
-    uint32_t surfaceSize;
+    uint32_t surfaceSize;*/
 };
 
 

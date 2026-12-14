@@ -181,43 +181,56 @@ void Model::load(InputStream& stream) {
     fmt::println("comment = \"{}\"", comment);
     fmt::println("commentEn = \"{}\"", commentEn);
 
-    numVertices = stream.read<uint32_t>();
-    const uint32_t positionNormalUvsSize = 12 + 12 + 8 + (16 * header->additionalUvs);
+    uint32_t numVertices = stream.read<uint32_t>();
+    vertexPosition = Buffer(12, numVertices);
+    vertexNormal = Buffer(12, numVertices);
+    vertexUv = Buffer(8, numVertices);
+    if (header->additionalUvs > 0) {
+        vertexAdditionalUvs = Buffer(16 * header->additionalUvs, numVertices);
+    }
     const uint32_t boneIndicesSize = 4 * header->boneIndexSize;
     const uint32_t boneWeightsSize = 16;
-    vertexSize = positionNormalUvsSize + boneIndicesSize + boneWeightsSize;
+    vertexBoneDeform = Buffer(boneIndicesSize + boneWeightsSize, numVertices);
+    vertexEdgeScale = Buffer(4, numVertices);
 
-    // Allocate the minimum ByteAligned4 blocks to store the vertices.
-    vertices = std::make_unique<ByteAligned4[]>((static_cast<size_t>(vertexSize) * numVertices + 3) / 4);
-    std::byte* vertexRaw = reinterpret_cast<std::byte*>(vertices.get());
+    std::byte* positionRaw = reinterpret_cast<std::byte*>(vertexPosition.data().get());
+    std::byte* normalRaw = reinterpret_cast<std::byte*>(vertexNormal.data().get());
+    std::byte* uvRaw = reinterpret_cast<std::byte*>(vertexUv.data().get());
+    std::byte* additionalUvsRaw = reinterpret_cast<std::byte*>(vertexAdditionalUvs.data().get());
+    std::byte* boneDeformRaw = reinterpret_cast<std::byte*>(vertexBoneDeform.data().get());
+    std::byte* edgeScaleRaw = reinterpret_cast<std::byte*>(vertexEdgeScale.data().get());
     for (uint32_t i = 0; i < numVertices; ++i) {
         // Read the position, normal, uv, and additional uvs.
-        stream.read(vertexRaw, positionNormalUvsSize);
-        vertexRaw += positionNormalUvsSize;
+        stream.read(positionRaw, vertexPosition.getElementSize());
+        positionRaw += vertexPosition.getElementSize();
+
+        stream.read(normalRaw, vertexNormal.getElementSize());
+        normalRaw += vertexNormal.getElementSize();
+
+        stream.read(uvRaw, vertexUv.getElementSize());
+        uvRaw += vertexUv.getElementSize();
+
+        stream.read(additionalUvsRaw, vertexAdditionalUvs.getElementSize());
+        additionalUvsRaw += vertexAdditionalUvs.getElementSize();
 
         // Read the weight deform (bone weights) and convert to BDEF4.
         auto deformType = static_cast<BoneDeform>(stream.read<uint8_t>());
         if (deformType == BoneDeform::BDEF1) {
             uint32_t index[4] = {0, 0, 0, 0};
             float weight[4] = {1, 0, 0, 0};
-            stream.read(vertexRaw, header->boneIndexSize);
-            std::memcpy(vertexRaw + header->boneIndexSize, index, 3 * header->boneIndexSize);
-            vertexRaw += boneIndicesSize;
-
-            std::memcpy(vertexRaw, weight, boneWeightsSize);
-            vertexRaw += boneWeightsSize;
+            stream.read(boneDeformRaw, header->boneIndexSize);
+            std::memcpy(boneDeformRaw + header->boneIndexSize, index, 3 * header->boneIndexSize);
+            std::memcpy(boneDeformRaw + boneIndicesSize, weight, boneWeightsSize);
         } else if (deformType == BoneDeform::BDEF2 || deformType == BoneDeform::SDEF) {
             uint32_t index[4] = {0, 0, 0, 0};
             float weight[4] = {0, 0, 0, 0};
-            stream.read(vertexRaw, header->boneIndexSize);
-            stream.read(vertexRaw + header->boneIndexSize, header->boneIndexSize);
-            std::memcpy(vertexRaw + 2 * header->boneIndexSize, index, 2 * header->boneIndexSize);
-            vertexRaw += boneIndicesSize;
+            stream.read(boneDeformRaw, header->boneIndexSize);
+            stream.read(boneDeformRaw + header->boneIndexSize, header->boneIndexSize);
+            std::memcpy(boneDeformRaw + 2 * header->boneIndexSize, index, 2 * header->boneIndexSize);
 
             weight[0] = stream.read<float>();
             weight[1] = 1.0f - weight[0];
-            std::memcpy(vertexRaw, weight, boneWeightsSize);
-            vertexRaw += boneWeightsSize;
+            std::memcpy(boneDeformRaw + boneIndicesSize, weight, boneWeightsSize);
 
             // Treat SDEF the same as BDEF2, just ignore the spherical deform info since we won't use it in the shaders.
             if (deformType == BoneDeform::SDEF) {
@@ -225,25 +238,43 @@ void Model::load(InputStream& stream) {
                 stream.read(cR0R1, sizeof(cR0R1));
             }
         } else if (deformType == BoneDeform::BDEF4) {
-            stream.read(vertexRaw, boneIndicesSize + boneWeightsSize);
-            vertexRaw += boneIndicesSize + boneWeightsSize;
+            stream.read(boneDeformRaw, vertexBoneDeform.getElementSize());
         } else {
             throw MmdLoadError(fmt::format("vertex {} has invalid deform type {}.", i, static_cast<unsigned int>(deformType)));
         }
+        boneDeformRaw += vertexBoneDeform.getElementSize();
 
-        float edgeScale = stream.read<float>();
+        stream.read(edgeScaleRaw, vertexEdgeScale.getElementSize());
+        edgeScaleRaw += vertexEdgeScale.getElementSize();
     }
     fmt::println("loaded all {} vertices!", numVertices);
 
     // FIXME: please test the various bone deform types above
 
 
-    numSurfaces = stream.read<uint32_t>();
-    surfaceSize = header->vertexIndexSize;
+    uint32_t numSurfaceIndices = stream.read<uint32_t>();
+    if (header->vertexIndexSize == 2) {
+        surfaceIndex = Buffer(header->vertexIndexSize, numSurfaceIndices);
+        std::byte* surfaceRaw = reinterpret_cast<std::byte*>(surfaceIndex.data().get());
+        stream.read(surfaceRaw, surfaceIndex.getElementSize() * numSurfaceIndices);
+    } else if (header->vertexIndexSize == 1) {
+        fmt::println("header->vertexIndexSize is {}, resizing...", header->vertexIndexSize);
+        surfaceIndex = Buffer(2, numSurfaceIndices);
+        std::byte* surfaceRaw = reinterpret_cast<std::byte*>(surfaceIndex.data().get());
+        for (uint32_t i = 0; i < numSurfaceIndices; ++i) {
+            stream.read(surfaceRaw, 1);
+            surfaceRaw += 2;
+        }
+    } else {
+        assert(false); // FIXME
+    }
+
+
+    /*surfaceSize = header->vertexIndexSize;
     surfaces = std::make_unique<ByteAligned4[]>((static_cast<size_t>(surfaceSize) * numSurfaces + 3) / 4);
     std::byte* surfaceRaw = reinterpret_cast<std::byte*>(surfaces.get());
-    stream.read(surfaceRaw, static_cast<size_t>(surfaceSize) * numSurfaces);
-    fmt::println("loaded all {} surfaces!", numSurfaces);
+    stream.read(surfaceRaw, static_cast<size_t>(surfaceSize) * numSurfaces);*/
+    fmt::println("loaded all {} surface indices!", numSurfaceIndices);
 }
 
 Model loadPmx(InputStream& stream) {

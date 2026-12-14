@@ -53,11 +53,13 @@ int main(int argc, char* argv[]) {
     cam->setExposure(16.0f, 1 / 125.0f, 100.0f);
     view->setCamera(cam);
 
-    auto cameraMan = filament::camutils::Manipulator<float>::Builder()
+    using CameraManipulator = filament::camutils::Manipulator<float>;
+    auto cameraMan = CameraManipulator::Builder()
         .targetPosition(0.0f, 0.0f, -4.0f)
         .orbitHomePosition(0.0f, 0.0f, 1.0f)
+        .flightPanSpeed(0.004f, 0.004f)
         .flightMoveDamping(15.0f)
-        .build(filament::camutils::Mode::ORBIT);
+        .build(filament::camutils::Mode::FREE_FLIGHT);
 
 
     engine->enableAccurateTranslations();
@@ -82,7 +84,16 @@ int main(int argc, char* argv[]) {
         .build(*engine, sunlight);
     scene->addEntity(sunlight);
 
-    auto gltfTest = GltfTest::create(engine, fs::path(argv[1]).make_preferred());
+    std::unique_ptr<DebugNormals> sceneOrigin;
+    {
+        math::float3 vertex(0.0f, 0.0f, 0.0f);
+        math::quatf normal(1.0f, 0.0f, 0.0f, 0.0f);
+        sceneOrigin = DebugNormals::create(engine, reinterpret_cast<const std::byte*>(&vertex), reinterpret_cast<const std::byte*>(&normal), 12 + 16, 1);
+    }
+    scene->addEntity(sceneOrigin->getRenderable());
+
+    std::unique_ptr<GltfTest> gltfTest;
+    //gltfTest = GltfTest::create(engine, fs::path(argv[1]).make_preferred());
 
     auto ibl = std::make_unique<filament_app::IBL>(*engine);
     if (!ibl->loadFromEquirect("assets/environments/lightroom_14b.hdr")) {
@@ -97,13 +108,15 @@ int main(int argc, char* argv[]) {
     }
 
     auto& tcm = engine->getTransformManager();
-    gltfTest->addToScene(scene);
+    if (gltfTest) {
+        gltfTest->addToScene(scene);
+    }
 
 
     FilamentMmdLoader mmdLoader(engine);
     PmxAsset pmxAsset;
     try {
-        fs::path filename = fs::path(u8"../blender_mmd_tools/samples/pmx/初音ミク.pmx").make_preferred();
+        fs::path filename = fs::path("cube.pmx").make_preferred(); //fs::path(u8"../blender_mmd_tools/samples/pmx/初音ミク.pmx").make_preferred();
         auto x = filename.u8string();
         fmt::println("the filename is {}", std::string(x.begin(), x.end()));
         pmxAsset = mmdLoader.createPmxAsset(filename);
@@ -115,9 +128,9 @@ int main(int argc, char* argv[]) {
         fmt::println("Exception: {}", ex.what());
     }
 
-    auto debugNormals = DebugNormals::create(engine, pmxAsset.vert, pmxAsset.vert + 12, pmxAsset.stride, pmxAsset.count);
-    scene->addEntity(debugNormals->getRenderable());
-    tcm.setTransform(tcm.getInstance(debugNormals->getRenderable()), math::mat4::translation(math::float3(0.0f, 0.0f, -4.0f)) * math::mat4::scaling(0.1f));
+    //auto debugNormals = DebugNormals::create(engine, pmxAsset.vert, pmxAsset.vert + 12, pmxAsset.stride, pmxAsset.count);
+    //scene->addEntity(debugNormals->getRenderable());
+    //tcm.setTransform(tcm.getInstance(debugNormals->getRenderable()), math::mat4::translation(math::float3(0.0f, 0.0f, -4.0f)) * math::mat4::scaling(0.1f));
 
 
     auto windowResized = [&app, &view, &cameraMan, &cam]() {
@@ -134,6 +147,25 @@ int main(int argc, char* argv[]) {
         cam->setLensProjection(focalLength, aspectRatio, near, far);
     };
     windowResized();
+
+    auto mapKeyToCameraMotion = [](SDL_Scancode scancode, CameraManipulator::Key* key) {
+        if (scancode == SDL_SCANCODE_W) {
+            *key = CameraManipulator::Key::FORWARD;
+        } else if (scancode == SDL_SCANCODE_A) {
+            *key = CameraManipulator::Key::LEFT;
+        } else if (scancode == SDL_SCANCODE_S) {
+            *key = CameraManipulator::Key::BACKWARD;
+        } else if (scancode == SDL_SCANCODE_D) {
+            *key = CameraManipulator::Key::RIGHT;
+        } else if (scancode == SDL_SCANCODE_SPACE) {
+            *key = CameraManipulator::Key::UP;
+        } else if (scancode == SDL_SCANCODE_LSHIFT) {
+            *key = CameraManipulator::Key::DOWN;
+        } else {
+            return false;
+        }
+        return true;
+    };
 
     SDL_Event event;
     bool closeWindow = false;
@@ -152,7 +184,17 @@ int main(int argc, char* argv[]) {
             } else if (event.type == SDL_EVENT_MOUSE_MOTION) {
                 cameraMan->grabUpdate(static_cast<int>(event.motion.x), static_cast<int>(-event.motion.y));
             } else if (event.type == SDL_EVENT_MOUSE_WHEEL) {
-                cameraMan->scroll(0, 0, event.wheel.y * -20.0f);
+                cameraMan->scroll(0, 0, event.wheel.y * (cameraMan->getMode() == filament::camutils::Mode::FREE_FLIGHT ? 10.0f : -20.0f));
+            } else if (event.type == SDL_EVENT_KEY_DOWN) {
+                CameraManipulator::Key key;
+                if (mapKeyToCameraMotion(event.key.scancode, &key)) {
+                    cameraMan->keyDown(key);
+                }
+            } else if (event.type == SDL_EVENT_KEY_UP) {
+                CameraManipulator::Key key;
+                if (mapKeyToCameraMotion(event.key.scancode, &key)) {
+                    cameraMan->keyUp(key);
+                }
             } else if (event.type == SDL_EVENT_WINDOW_RESIZED) {
                 windowResized();
             }
@@ -164,16 +206,18 @@ int main(int argc, char* argv[]) {
         }
 
         double now = static_cast<double>(SDL_GetPerformanceCounter()) / SDL_GetPerformanceFrequency();
+        static double lastTime = 0.0;
 
-
-
+        cameraMan->update(now - lastTime);
         //cam->lookAt({2, 2, 2}, {0, 0, 0}, {0, 1, 0});
         math::float3 eye, center, up;
         cameraMan->getLookAt(&eye, &center, &up);
         cam->lookAt(eye, center, up);
 
 
-        gltfTest->update(scene, now);
+        if (gltfTest) {
+            gltfTest->update(scene, now);
+        }
 
         /*auto& tcm = engine->getTransformManager();
         tcm.setTransform(tcm.getInstance(asset->getEntities()[0]),
@@ -189,7 +233,9 @@ int main(int argc, char* argv[]) {
 
         if (ImGui::CollapsingHeader("Stats")) {
             ImGui::Indent();
-            ImGui::Text("%zu entities in the asset", gltfTest->asset_->getEntityCount());
+            if (gltfTest) {
+                ImGui::Text("%zu entities in the asset", gltfTest->asset_->getEntityCount());
+            }
             ImGui::Text("%zu renderables (excluding UI)", scene->getRenderableCount());
             ImGui::Text("%f time", now);
             ImGui::Unindent();
@@ -197,12 +243,15 @@ int main(int argc, char* argv[]) {
 
         gui->endFrame();
         app.startRender(view);
+
+        lastTime = now;
     }
 
+    sceneOrigin.reset();
     gltfTest.reset();
     engine->destroy(sunlight);
 
-    debugNormals.reset();
+    //debugNormals.reset();
 
     engine->destroy(view);
     engine->destroy(scene);
