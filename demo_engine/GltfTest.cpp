@@ -33,9 +33,7 @@ static constexpr MaterialSource materialSource = JITSHADER;
 #define UBERARCHIVE_DEFAULT_DATA nullptr
 #define UBERARCHIVE_DEFAULT_SIZE 0
 
-namespace {
-
-std::vector<uint8_t> loadFileBytes(const fs::path& filename) {
+std::vector<uint8_t> GltfTest::loadFileBytes(const fs::path& filename) {
     std::ifstream in(filename, std::ifstream::binary | std::ifstream::ate);
     if (!in.is_open()) {
         return {};
@@ -54,6 +52,8 @@ std::vector<uint8_t> loadFileBytes(const fs::path& filename) {
 
     return buffer;
 }
+
+namespace {
 
 math::mat4f fitIntoUnitCube(const filament::Aabb& bounds, float zoffset) {
     math::float3 minpt = bounds.min;

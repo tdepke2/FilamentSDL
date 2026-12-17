@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <vector>
 
 namespace filament {
     class Engine;
@@ -27,6 +28,8 @@ private:
     };
 
 public:
+    static std::vector<uint8_t> loadFileBytes(const std::filesystem::path& filename);
+
     static std::unique_ptr<GltfTest> create(filament::Engine* engine, const std::filesystem::path& filename);
     GltfTest(Private, filament::Engine* engine, const std::filesystem::path& filename);
     ~GltfTest();

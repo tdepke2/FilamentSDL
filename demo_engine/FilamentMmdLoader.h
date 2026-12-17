@@ -7,6 +7,8 @@
 
 namespace filament {
     class Engine;
+    class Material;
+    class MaterialInstance;
 }
 
 struct PmxAsset {
@@ -14,6 +16,10 @@ struct PmxAsset {
     std::byte* vert;
     size_t stride;
     size_t count;
+    filament::Material* material;
+    filament::MaterialInstance* materialInstance;
+
+    void destroy(filament::Engine* engine);
 };
 
 class FilamentMmdLoader {

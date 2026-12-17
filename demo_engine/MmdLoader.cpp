@@ -210,6 +210,14 @@ void Model::load(InputStream& stream) {
         stream.read(uvRaw, vertexUv.getElementSize());
         uvRaw += vertexUv.getElementSize();
 
+        /*float pos[3];
+        std::memcpy(pos, positionRaw - 12, 12);
+        float norm[3];
+        std::memcpy(norm, normalRaw - 12, 12);
+        float uv[2];
+        std::memcpy(uv, uvRaw - 8, 8);
+        fmt::println("p {}, {}, {}\t\tn {}, {}, {}\t\tuv {}, {}", pos[0], pos[1], pos[2], norm[0], norm[1], norm[2], uv[0], uv[1]);*/
+
         stream.read(additionalUvsRaw, vertexAdditionalUvs.getElementSize());
         additionalUvsRaw += vertexAdditionalUvs.getElementSize();
 

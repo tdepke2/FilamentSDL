@@ -69,6 +69,7 @@ target_link_libraries(demo_engine_src PUBLIC
     Filament::Camutils
     Filament::Dracodec
     Filament::Filamat
+    Filament::Filameshio
     Filament::Geometry
     Filament::Gltfio
     Filament::Gltfio_core

@@ -18,6 +18,7 @@
 #include <filament/VertexBuffer.h>
 #include <filament/View.h>
 #include <filament/Viewport.h>
+#include <filameshio/MeshReader.h>
 #include <gltfio/FilamentAsset.h>
 
 #include <math/mat4.h>
@@ -116,7 +117,7 @@ int main(int argc, char* argv[]) {
     FilamentMmdLoader mmdLoader(engine);
     PmxAsset pmxAsset;
     try {
-        fs::path filename = fs::path("cube.pmx").make_preferred(); //fs::path(u8"../blender_mmd_tools/samples/pmx/初音ミク.pmx").make_preferred();
+        fs::path filename = fs::path("bcube.pmx").make_preferred(); //fs::path(u8"../blender_mmd_tools/samples/pmx/初音ミク.pmx").make_preferred();
         auto x = filename.u8string();
         fmt::println("the filename is {}", std::string(x.begin(), x.end()));
         pmxAsset = mmdLoader.createPmxAsset(filename);
@@ -127,6 +128,14 @@ int main(int argc, char* argv[]) {
     } catch(const std::exception& ex) {
         fmt::println("Exception: {}", ex.what());
     }
+
+    auto testMeshDat = GltfTest::loadFileBytes("model.filamesh");
+    if (testMeshDat.empty()) {
+        std::cout << "failed to load model.filamesh\n";
+    }
+    // FIXME: not a safe way to load mesh, we need to be using the callback to transfer ownership of the mesh data.
+    auto testMesh = filamesh::MeshReader::loadMeshFromBuffer(engine, testMeshDat.data(), testMeshDat.size(), nullptr, nullptr, pmxAsset.materialInstance);
+    scene->addEntity(testMesh.renderable);
 
     //auto debugNormals = DebugNormals::create(engine, pmxAsset.vert, pmxAsset.vert + 12, pmxAsset.stride, pmxAsset.count);
     //scene->addEntity(debugNormals->getRenderable());
@@ -251,6 +260,8 @@ int main(int argc, char* argv[]) {
     gltfTest.reset();
     engine->destroy(sunlight);
 
+    engine->destroy(testMesh.renderable);
+    pmxAsset.destroy(engine);
     //debugNormals.reset();
 
     engine->destroy(view);
